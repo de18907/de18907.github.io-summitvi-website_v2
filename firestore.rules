@@ -1,0 +1,177 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: accounts
+    // Fields:
+    //   - name: string (required, 1-100 chars)
+    //   - type: string (required, enum: checking, savings, credit, investment)
+    //   - balance: number (required)
+    //   - currency: string (required, 3 chars)
+    //   - ownerId: string (required, matches auth.uid)
+    //   - createdAt: string (required, ISO 8601)
+    //
+    // Collection: transactions
+    // Fields:
+    //   - accountId: string (required)
+    //   - amount: number (required)
+    //   - category: string (required, 1-50 chars)
+    //   - description: string (optional, 0-200 chars)
+    //   - date: string (required, ISO 8601)
+    //   - ownerId: string (required, matches auth.uid)
+    //   - type: string (required, enum: income, expense)
+    //
+    // Collection: budgets
+    // Fields:
+    //   - category: string (required, 1-50 chars)
+    //   - limit: number (required, positive)
+    //   - spent: number (required, positive)
+    //   - period: string (required, YYYY-MM format)
+    //   - ownerId: string (required, matches auth.uid)
+    //
+    // Collection: reports
+    // Fields:
+    //   - title: string (required, 1-200 chars)
+    //   - content: string (required, 1-10000 chars)
+    //   - query: string (optional, 0-500 chars)
+    //   - ownerId: string (required, matches auth.uid)
+    //   - createdAt: string (required, ISO 8601)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && request.auth.uid == resource.data.ownerId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+          (request.auth.token.email == "sergiosanh1907@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function validStringLength(field, minLen, maxLen) {
+      return request.resource.data[field] is string &&
+        request.resource.data[field].size() >= minLen &&
+        request.resource.data[field].size() <= maxLen;
+    }
+
+    function isValidDateString(dateStr) {
+      return dateStr is string &&
+        dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*Z?$");
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidAccount(data) {
+      return hasRequiredFields(['name', 'type', 'balance', 'currency', 'ownerId', 'createdAt']) &&
+             hasOnlyAllowedFields(['name', 'type', 'balance', 'currency', 'ownerId', 'createdAt', 'id']) &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             data.type in ['checking', 'savings', 'credit', 'investment'] &&
+             data.balance is number &&
+             data.currency is string && data.currency.size() == 3 &&
+             data.ownerId == request.auth.uid &&
+             isValidDateString(data.createdAt);
+    }
+
+    function isValidTransaction(data) {
+      return hasRequiredFields(['accountId', 'amount', 'category', 'date', 'ownerId', 'type']) &&
+             hasOnlyAllowedFields(['accountId', 'amount', 'category', 'date', 'ownerId', 'type', 'description', 'id']) &&
+             data.accountId is string &&
+             data.amount is number &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 50 &&
+             (!('description' in data) || (data.description is string && data.description.size() <= 200)) &&
+             isValidDateString(data.date) &&
+             data.ownerId == request.auth.uid &&
+             data.type in ['income', 'expense'];
+    }
+
+    function isValidBudget(data) {
+      return hasRequiredFields(['category', 'limit', 'spent', 'period', 'ownerId']) &&
+             hasOnlyAllowedFields(['category', 'limit', 'spent', 'period', 'ownerId', 'id']) &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 50 &&
+             data.limit is number && data.limit >= 0 &&
+             data.spent is number && data.spent >= 0 &&
+             data.period is string && data.period.matches("^\\d{4}-\\d{2}$") &&
+             data.ownerId == request.auth.uid;
+    }
+
+    function isValidReport(data) {
+      return hasRequiredFields(['title', 'content', 'ownerId', 'createdAt']) &&
+             hasOnlyAllowedFields(['title', 'content', 'ownerId', 'createdAt', 'query', 'id']) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             data.content is string && data.content.size() >= 1 && data.content.size() <= 10000 &&
+             (!('query' in data) || (data.query is string && data.query.size() <= 500)) &&
+             data.ownerId == request.auth.uid &&
+             isValidDateString(data.createdAt);
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /accounts/{accountId} {
+      allow read: if isDocOwner() || isAdmin();
+      allow create: if isAuthenticated() && isValidAccount(request.resource.data);
+      allow update: if isDocOwner() && isValidAccount(request.resource.data);
+      allow delete: if isDocOwner() || isAdmin();
+    }
+
+    match /transactions/{transactionId} {
+      allow read: if isDocOwner() || isAdmin();
+      allow create: if isAuthenticated() && isValidTransaction(request.resource.data);
+      allow update: if isDocOwner() && isValidTransaction(request.resource.data);
+      allow delete: if isDocOwner() || isAdmin();
+    }
+
+    match /budgets/{budgetId} {
+      allow read: if isDocOwner() || isAdmin();
+      allow create: if isAuthenticated() && isValidBudget(request.resource.data);
+      allow update: if isDocOwner() && isValidBudget(request.resource.data);
+      allow delete: if isDocOwner() || isAdmin();
+    }
+
+    match /reports/{reportId} {
+      allow read: if isDocOwner() || isAdmin();
+      allow create: if isAuthenticated() && isValidReport(request.resource.data);
+      allow update: if isDocOwner() && isValidReport(request.resource.data);
+      allow delete: if isDocOwner() || isAdmin();
+    }
+
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isAuthenticated() && isOwner(userId) && request.resource.data.role == 'user';
+      allow update: if isOwner(userId) && request.resource.data.role == resource.data.role;
+      allow delete: if isAdmin();
+    }
+
+    match /{path=**} {
+      allow read, write: if false;
+    }
+  }
+}

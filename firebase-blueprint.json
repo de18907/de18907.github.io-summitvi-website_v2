@@ -1,0 +1,81 @@
+{
+  "entities": {
+    "Account": {
+      "title": "Account",
+      "description": "A financial account (e.g., Bank, Credit Card, Investment).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique identifier for the account." },
+        "name": { "type": "string", "description": "Name of the account." },
+        "type": { "type": "string", "enum": ["checking", "savings", "credit", "investment"], "description": "Type of account." },
+        "balance": { "type": "number", "description": "Current balance in the account." },
+        "currency": { "type": "string", "description": "Currency code (e.g., USD, EUR)." },
+        "ownerId": { "type": "string", "description": "UID of the user who owns this account." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "When the account was created." }
+      },
+      "required": ["name", "type", "balance", "currency", "ownerId"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "A single financial transaction record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique identifier for the transaction." },
+        "accountId": { "type": "string", "description": "ID of the account this transaction belongs to." },
+        "amount": { "type": "number", "description": "Transaction amount (negative for expenses, positive for income)." },
+        "category": { "type": "string", "description": "Category of the transaction (e.g., Food, Rent, Salary)." },
+        "description": { "type": "string", "description": "Description of the transaction." },
+        "date": { "type": "string", "format": "date-time", "description": "Date of the transaction." },
+        "ownerId": { "type": "string", "description": "UID of the user who owns this transaction." },
+        "type": { "type": "string", "enum": ["income", "expense"], "description": "Whether it's income or expense." }
+      },
+      "required": ["accountId", "amount", "category", "date", "ownerId", "type"]
+    },
+    "Budget": {
+      "title": "Budget",
+      "description": "A budget target for a specific category.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique identifier for the budget." },
+        "category": { "type": "string", "description": "Category this budget applies to." },
+        "limit": { "type": "number", "description": "Maximum amount allowed for this category." },
+        "spent": { "type": "number", "description": "Amount spent so far in this category." },
+        "period": { "type": "string", "description": "Budget period (e.g., 2024-03)." },
+        "ownerId": { "type": "string", "description": "UID of the user who owns this budget." }
+      },
+      "required": ["category", "limit", "period", "ownerId"]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "An AI-generated financial report.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique identifier for the report." },
+        "title": { "type": "string", "description": "Title of the report." },
+        "content": { "type": "string", "description": "Markdown content of the report." },
+        "query": { "type": "string", "description": "The AI query that generated this report." },
+        "ownerId": { "type": "string", "description": "UID of the user who owns this report." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "When the report was generated." }
+      },
+      "required": ["title", "content", "ownerId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/accounts/{accountId}": {
+      "schema": "Account",
+      "description": "Collection of financial accounts."
+    },
+    "/transactions/{transactionId}": {
+      "schema": "Transaction",
+      "description": "Collection of financial transactions."
+    },
+    "/budgets/{budgetId}": {
+      "schema": "Budget",
+      "description": "Collection of budget targets."
+    },
+    "/reports/{reportId}": {
+      "schema": "Report",
+      "description": "Collection of AI-generated reports."
+    }
+  }
+}
